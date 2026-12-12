@@ -1,0 +1,669 @@
+# Claude Gateway CI/CD Pipeline
+# Automated MR review via Claude Code + workflow validation + GitHub sync
+
+image: python:3.12-slim
+
+# Cancel older still-running pipelines on the same ref when a newer commit
+# arrives, but only for jobs that opt in via `interruptible: true`. This
+# keeps long-running expensive jobs (claude_review, sync_to_github) from
+# stacking up on a rapid push burst -- the latest push's run becomes the
+# canonical one, intermediate runs get superseded cleanly.
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+
+stages:
+  - validate
+  - test
+  - eval
+  - review
+  - sync
+
+variables:
+  GIT_DEPTH: 0
+
+# ─── Validate: n8n workflow JSON syntax ───
+validate_workflows:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - workflows/*.json
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - workflows/*.json
+  script:
+    - echo "Validating workflow JSON files..."
+    - |
+      ERRORS=0
+      for f in workflows/*.json; do
+        if ! python3 -c "import json; json.load(open('$f'))" 2>/dev/null; then
+          echo "INVALID JSON: $f"
+          ERRORS=$((ERRORS + 1))
+        else
+          NODES=$(python3 -c "import json; print(len(json.load(open('$f')).get('nodes', [])))")
+          echo "OK: $f ($NODES nodes)"
+        fi
+      done
+      if [ $ERRORS -gt 0 ]; then
+        echo "FAILED: $ERRORS invalid workflow files"
+        exit 1
+      fi
+      echo "All workflow files valid"
+  tags:
+    - docker
+
+# ─── Validate: spec-driven development gate (D2 slice, IFRNLLEI01PRD-1260) ───
+# Proves the gateway spec is well-formed (EARS + Gherkin + OpenAPI/AsyncAPI/JSON-Schema)
+# and that the spec and the safety-critical code it governs have not drifted (lockstep).
+.spec_changes: &spec_changes
+  - spec/**/*
+  - PROJECT.json
+  - constitution.md
+  - schema.sql
+  - bootstrap-pack/scripts/validate-project-spec.py
+  - scripts/check-spec-code-lockstep.py
+  - scripts/run-spec-bdd.py
+  - scripts/classify-session-risk.py
+  - scripts/infragraph-predict-plan.py
+  - scripts/infragraph-verify.py
+  - scripts/reconcile-completed-sessions.py
+  - scripts/write-governance-metrics.py
+  - scripts/lib/tier1_suppression.py
+  - scripts/agentic-stats.py
+
+validate_spec:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *spec_changes
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes: *spec_changes
+  script:
+    - pip install --quiet jsonschema pyyaml
+    - echo "Validating gateway spec (EARS + Gherkin + contracts)..."
+    - python3 bootstrap-pack/scripts/validate-project-spec.py .
+    - echo "Executing Gherkin acceptance specs (BDD)..."
+    - python3 scripts/run-spec-bdd.py
+    - echo "Enforcing content-aware spec<->code lockstep (constitution Article VII)..."
+    - python3 scripts/check-spec-code-lockstep.py
+  tags:
+    - docker
+
+# ─── Validate: A2A agent-card source-of-truth (D14, IFRNLLEI01PRD-1305) ───
+validate_a2a_cards:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &a2a_changes
+        - a2a/agent-cards/*.json
+        - scripts/check-a2a-card-drift.py
+        - workflows/claude-gateway-matrix-bridge.json
+        - docs/a2a-protocol.md
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes: *a2a_changes
+  script:
+    - echo "Enforcing A2A agent cards as the authoritative source of truth..."
+    - python3 scripts/check-a2a-card-drift.py
+  tags:
+    - docker
+
+# ─── Validate: n8n Code-node parse guard (14h-outage class, IFRNLLEI01PRD-1083) ───
+validate_code_nodes:
+  stage: validate
+  image: node:20-bookworm-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - workflows/*.json
+        - scripts/validate-n8n-code-nodes.sh
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - workflows/*.json
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq python3 >/dev/null
+  script:
+    - echo "Validating every Code node in workflows/ (node --check + new Function parse)..."
+    - |
+      FAIL=0
+      for f in workflows/*.json; do
+        echo "---- $f"
+        if ! bash scripts/validate-n8n-code-nodes.sh --file "$f"; then
+          FAIL=1
+        fi
+      done
+      if [ "$FAIL" -ne 0 ]; then
+        echo "FAILED: a Code node did not parse cleanly — this is the 14h-outage class. Blocking the pipeline."
+        exit 1
+      fi
+      echo "All Code nodes parse cleanly."
+  tags:
+    - docker
+
+# ─── Validate: shell script syntax ───
+validate_scripts:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - openclaw/skills/**/*.sh
+        - scripts/*.sh
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - openclaw/skills/**/*.sh
+        - scripts/*.sh
+  script:
+    - echo "Checking shell script syntax..."
+    - |
+      ERRORS=0
+      for f in $(find openclaw/skills scripts -name '*.sh' -type f 2>/dev/null); do
+        if ! bash -n "$f" 2>/dev/null; then
+          echo "SYNTAX ERROR: $f"
+          ERRORS=$((ERRORS + 1))
+        else
+          echo "OK: $f"
+        fi
+      done
+      if [ $ERRORS -gt 0 ]; then
+        echo "FAILED: $ERRORS scripts with syntax errors"
+        exit 1
+      fi
+      echo "All scripts valid"
+  tags:
+    - docker
+
+# ─── Validate: full site-prefixed hostnames (anti-collision [P0] rule) ───
+# Bare role-names (pve01/fw01/dmz02/node02...) exist at BOTH NL (nl) and
+# GR (gr) — collapsing them caused a real wrong-host reasoning failure.
+# This gates ONLY the .md files changed in the MR (incremental: pre-existing
+# debt elsewhere never blocks; every newly-touched doc must use full names).
+validate_hostnames:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - "**/*.md"
+        - scripts/check-hostname-abbreviations.sh
+  script:
+    - echo "Checking changed .md files for bare (non-site-prefixed) hostnames..."
+    - |
+      BASE="origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-main}"
+      git fetch -q origin "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-main}" 2>/dev/null || true
+      CHANGED=$(git diff --name-only "$BASE"...HEAD -- '*.md' 2>/dev/null | grep -vE '^wiki/' || true)
+      if [ -z "$CHANGED" ]; then echo "No non-wiki .md changes to check."; exit 0; fi
+      echo "Changed docs:"; echo "$CHANGED" | sed 's/^/  /'
+      FAIL=0
+      for f in $CHANGED; do
+        [ -f "$f" ] || continue
+        if ! bash scripts/check-hostname-abbreviations.sh "$f"; then FAIL=1; fi
+      done
+      if [ "$FAIL" -ne 0 ]; then
+        echo "FAILED: bare hostnames in changed docs — use full site-prefixed names"
+        echo "        (nl-pve01 / gr-pve01, not pve01). Guard: scripts/check-hostname-abbreviations.sh"
+        exit 1
+      fi
+      echo "All changed docs use full site-prefixed hostnames."
+  tags:
+    - docker
+
+# ─── Test: golden test suite (offline subset) ───
+test-golden-offline:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - openclaw/skills/**/*.sh
+        - openclaw/SOUL.md
+        - scripts/*.sh
+        - scripts/*.py
+        - workflows/*.json
+        - a2a/**/*
+  script:
+    - echo "Running offline golden tests (syntax + JSON + guardrails + agent cards)..."
+    - bash scripts/golden-test-suite.sh --offline
+  tags:
+    - docker
+
+# ─── Test: triage script syntax + shellcheck ───
+test-triage-syntax:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - echo "Running bash -n syntax check on all triage scripts..."
+    - |
+      ERRORS=0
+      for f in $(find openclaw/skills -name '*.sh' -type f 2>/dev/null) \
+               $(find scripts -name '*.sh' -type f 2>/dev/null) \
+               test-e2e-infra-triage.sh; do
+        if [ ! -f "$f" ]; then continue; fi
+        if ! bash -n "$f" 2>&1; then
+          echo "SYNTAX ERROR: $f"
+          ERRORS=$((ERRORS + 1))
+        else
+          echo "OK: $f"
+        fi
+      done
+      if [ $ERRORS -gt 0 ]; then
+        echo "FAILED: $ERRORS scripts with syntax errors"
+        exit 1
+      fi
+      echo "All triage scripts pass bash -n"
+    - echo "Running shellcheck (if available)..."
+    - |
+      if command -v shellcheck >/dev/null 2>&1; then
+        SC_ERRORS=0
+        for f in openclaw/skills/infra-triage/infra-triage.sh \
+                 openclaw/skills/k8s-triage/k8s-triage.sh \
+                 openclaw/skills/correlated-triage/correlated-triage.sh \
+                 openclaw/skills/site-config.sh \
+                 scripts/maintenance-companion.sh \
+                 test-e2e-infra-triage.sh; do
+          if [ ! -f "$f" ]; then continue; fi
+          echo "shellcheck: $f"
+          if ! shellcheck -S warning -e SC1090,SC1091,SC2029,SC2086,SC2155 "$f"; then
+            SC_ERRORS=$((SC_ERRORS + 1))
+          fi
+        done
+        if [ $SC_ERRORS -gt 0 ]; then
+          echo "WARNING: $SC_ERRORS scripts have shellcheck warnings"
+        else
+          echo "All scripts pass shellcheck"
+        fi
+      else
+        echo "shellcheck not installed — skipping (bash -n already passed)"
+      fi
+  tags:
+    - docker
+
+# ─── Test: E2E infra triage pipeline ───
+test-triage-e2e:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+  timeout: 10 minutes
+  script:
+    - echo "Running E2E infra triage tests (light mode)..."
+    - bash test-e2e-infra-triage.sh --light 2>&1
+  tags:
+    - docker
+
+# ─── Test: workflow JSON structure validation ───
+test-workflow-validate:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - echo "Validating workflow JSON files have required fields..."
+    - |
+      ERRORS=0
+      for f in workflows/*.json; do
+        if [ ! -f "$f" ]; then continue; fi
+        RESULT=$(python3 -c "
+      import json, sys
+      try:
+          wf = json.load(open('$f'))
+      except json.JSONDecodeError as e:
+          print(f'INVALID JSON: {e}')
+          sys.exit(1)
+      missing = []
+      for field in ['id', 'name', 'nodes']:
+          if field not in wf:
+              missing.append(field)
+      if missing:
+          print('MISSING FIELDS: ' + ', '.join(missing))
+          sys.exit(1)
+      nodes = wf.get('nodes', [])
+      print(f'OK ({len(nodes)} nodes, name={wf[\"name\"][:60]})')
+      " 2>&1)
+        STATUS=$?
+        if [ $STATUS -ne 0 ]; then
+          echo "FAIL: $f — $RESULT"
+          ERRORS=$((ERRORS + 1))
+        else
+          echo "OK: $f — $RESULT"
+        fi
+      done
+      if [ $ERRORS -gt 0 ]; then
+        echo "FAILED: $ERRORS workflow files missing required fields"
+        exit 1
+      fi
+      echo "All workflow files have required fields (id, name, nodes)"
+  tags:
+    - docker
+
+# ─── Validate: SBOM generation (CycloneDX) ───
+mcp-proxmox-test:
+  stage: validate
+  image: node:20-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - mcp-proxmox/*.js
+        - mcp-proxmox/package.json
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - mcp-proxmox/*.js
+        - mcp-proxmox/package.json
+  script:
+    - cd mcp-proxmox
+    - npm ci --silent || npm install --silent
+    - node --check index.js
+    - node index.test.js
+
+generate-sbom:
+  stage: validate
+  image: node:20-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - package-lock.json
+        - package.json
+        - mcp-proxmox/package-lock.json
+        - visual-audit/package-lock.json
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      when: manual
+      allow_failure: true
+  before_script:
+    - npm install -g @cyclonedx/cyclonedx-npm 2>/dev/null
+    - apt-get update -qq && apt-get install -y -qq python3 python3-pip >/dev/null 2>&1
+    - pip3 install cyclonedx-bom --break-system-packages >/dev/null 2>&1
+  script:
+    - echo "Generating CycloneDX SBOMs..."
+    - npx @cyclonedx/cyclonedx-npm --package-lock-only --output-format JSON --spec-version 1.6 --output-file sbom-npm.cdx.json || echo "npm SBOM generation failed (non-fatal)"
+    - cyclonedx-py environment --output-format json --spec-version 1.6 -o sbom-python.cdx.json || echo "Python SBOM generation failed (non-fatal)"
+    - |
+      echo "SBOM Summary:"
+      for f in sbom-npm.cdx.json sbom-python.cdx.json; do
+        if [ -f "$f" ]; then
+          COUNT=$(python3 -c "import json; print(len(json.load(open('$f')).get('components', [])))" 2>/dev/null || echo "0")
+          echo "  $f: $COUNT components"
+        else
+          echo "  $f: not generated"
+        fi
+      done
+  artifacts:
+    paths:
+      - sbom-npm.cdx.json
+      - sbom-python.cdx.json
+    expire_in: 90 days
+    reports:
+      cyclonedx:
+        - sbom-npm.cdx.json
+        - sbom-python.cdx.json
+  tags:
+    - docker
+
+# ─── Eval: regression gate (blocks MR merge on failure) ───
+eval-regression:
+  stage: eval
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - scripts/**/*
+        - workflows/**/*
+        - openclaw/**/*
+        - .gitlab-ci.yml
+  script:
+    - bash scripts/golden-test-suite.sh --set regression --offline
+  allow_failure: false
+  tags:
+    - docker
+
+# ─── Review: Claude Code automated MR review ───
+claude_review:
+  stage: review
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq openssh-client >/dev/null 2>&1
+  script:
+    - echo "Running Claude Code MR review..."
+    - |
+      # SSH to app-user host to run review (Claude Code runs there)
+      ssh -i /home/app-user/.ssh/one_key -o StrictHostKeyChecking=no \
+        app-user@nl-claude01 \
+        "cd ~/gitlab/n8n/claude-gateway && ./scripts/mr-review.sh $CI_PROJECT_ID $CI_MERGE_REQUEST_IID"
+  tags:
+    - docker
+
+# ─── Eval: eval-set integrity / sealed-holdout gate (IFRNLLEI01PRD-1085) ───
+eval_set_integrity:
+  stage: eval
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - scripts/eval-sets/**/*
+        - scripts/check-eval-set-integrity.py
+        - scripts/eval-flywheel.sh
+        - scripts/golden-test-suite.sh
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - scripts/eval-sets/**/*
+  script:
+    - echo "Eval-set integrity + sealed-holdout gate (offline)..."
+    - python3 scripts/check-eval-set-integrity.py
+  allow_failure: false
+  tags:
+    - docker
+
+# ─── Sync: GitHub public mirror ───
+# Every push to main publishes a cleaned copy to github.com/papadopouloskyriakos/agentic-chatops.
+# github-sync/secret_guard.py (same guard as the infra mirror) reads the real secrets from OpenBao,
+# redacts them, then checks the result again for every known secret, anything that looks like one,
+# and with gitleaks. Any finding = red job, nothing is pushed; there is no switch to skip a check.
+# Harmless finding: read the line, add its [code] with a reason to github-sync/reviewed-findings.txt.
+# OpenBao role github-mirror-gateway: this project, protected main only, 15 minutes, read-only.
+# The gateway's own secrets (.env, ~/.config/gateway, MCP settings) reach OpenBao through
+# scripts/sync-local-secrets-to-openbao.py (hourly on nl-claude01).
+.github_sync_base:
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://gitlab.example.net
+  variables:
+    # Bypass the runner's get_sources: the default fetch of refs/pipelines/<id> fails outright
+    # when that ref is transiently missing on Gitaly (job 222320, 2026-05-01). We clone ourselves.
+    GIT_STRATEGY: empty
+    BAO_ADDR: "https://openbao.example.net:8200"
+    BAO_ROLE: github-mirror-gateway
+    GITHUB_REPO: papadopouloskyriakos/agentic-chatops
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git curl jq >/dev/null 2>&1
+    - git clone "$CI_REPOSITORY_URL" .
+    - git -c advice.detachedHead=false checkout "$CI_COMMIT_SHA"
+    - pip3 install --break-system-packages git-filter-repo >/dev/null 2>&1
+    - |
+      GITLEAKS_VERSION="8.24.0"
+      curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+        | tar xz -C /usr/local/bin gitleaks
+      gitleaks version
+    - git config --global user.email "ci@example.net"
+    - git config --global user.name "GitHub Sync Bot"
+    - git config --global init.defaultBranch main
+    - |
+      cat > /tmp/openbao-ca.crt << 'CACERT'
+      -----BEGIN CERTIFICATE-----
+      MIIEYjCCAsqgAwIBAgIBATANBgkqhkiG9w0BAQsFADBCMSAwHgYDVQQKDBdTRUMu
+      TlVDTEVBUkxJR0hURVJTLk5FVDEeMBwGA1UEAwwVQ2VydGlmaWNhdGUgQXV0aG9y
+      aXR5MB4XDTI0MTEyMTA3NDYzM1oXDTQ0MTEyMTA3NDYzM1owQjEgMB4GA1UECgwX
+      U0VDLk5VQ0xFQVJMSUdIVEVSUy5ORVQxHjAcBgNVBAMMFUNlcnRpZmljYXRlIEF1
+      dGhvcml0eTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMHTWN5dwU3p
+      A2GaFyi+pUiU5/+QFjZuB0DSvXFBcr5oe4AOHfH/wLOIIUHyTixKb2kjyIKfEGsy
+      FwkP/eagHWcy2s1eRH1LzFMXtk8zKEmMOKhUqSrwYaOeTsrWdeKpWlQNMOXsKgQu
+      vBjn6/Cll8+tHkJ3XCyLrGArxposgJPby54nAMizA53DH5LcgrV1xlqYU7B7G1/i
+      fRuAgXMoAnKcrGX6WGGSeKdwICYbLXOTwNHr9Hr8+fsRH9CVmHGDmF71W+5T+TGN
+      1OxtGQ2X6+wFtELz0Yy3FEGZ5raAYt4V+rbC2iq6MZruTN6272Lgl0bGvYL4K+BK
+      98x4T4ZZprOjKI4Za81TsaKazoO92sso4UC7CHD61L71b0wQPEoPHN3J/igZBzb+
+      mBErX5Bwqm/JYjirHQDSa7ygriQ0DWtqYfmTTrYRtEBM12y73FmwD+DMVK23ay8R
+      OzNgL5FgboC4XZSRBmbK9ZA6yJi/aL801jyVRlM0mu32r6Ke7MqwrQIDAQABo2Mw
+      YTAdBgNVHQ4EFgQU5as/yzZUY2tXkfa1OHCq2XXDWwAwHwYDVR0jBBgwFoAU5as/
+      yzZUY2tXkfa1OHCq2XXDWwAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
+      AcYwDQYJKoZIhvcNAQELBQADggGBAJnIPtmWvVsuzDP7Yc2rhl0BLXT0ZmHYQtDT
+      CvWVCj/ThUi4lKeWMuq/FEgRHbhhGBBByDvcuEpDBvO7HvlGHbWY0tBvmDTn8csV
+      iLTr1lNYD9DIic0zBVToJ5R2Gtv4gUpdm0/qeeipgRZ+bgXzIAVobp+ccsie68PK
+      bBbgHQVtw/AlGklFyQ24L+vYvHtD8pWZP5H1He+6kCkC0AZpt08+27UeoX1Norx2
+      S5+V3zS2zPnnbJbWUIE6gFgSkIc7h4aFoWm9Kq05/X8Fw3SWWJB8xtlSwDQN9mBJ
+      FrAf6jc5H11kzke4akp/Zo/7HtO6fxREUlkAkbd8eQPByvCp3odDZ4U/K/UE5GGb
+      2uLGboJQa5bkjuiQWYkuIYhd4oUB7PUiohjafDheWPVdhg5oJEbqHk7AZrdt0R+b
+      lDnPyCrI2wmFZ1/208GEsLtLNpbg10zZciTngZYE03aWS8+6h1HFIIeD9oBSNiim
+      iYanODdc8yU1yNhOmUEIKP/1Eu3bVQ==
+      -----END CERTIFICATE-----
+      -----BEGIN CERTIFICATE-----
+      MIIEYjCCAsqgAwIBAgIBATANBgkqhkiG9w0BAQsFADBCMSAwHgYDVQQKDBdTRUMu
+      TlVDTEVBUkxJR0hURVJTLk5FVDEeMBwGA1UEAwwVQ2VydGlmaWNhdGUgQXV0aG9y
+      aXR5MB4XDTI0MTEyMTA3NDYzM1oXDTQ0MTEyMTA3NDYzM1owQjEgMB4GA1UECgwX
+      U0VDLk5VQ0xFQVJMSUdIVEVSUy5ORVQxHjAcBgNVBAMMFUNlcnRpZmljYXRlIEF1
+      dGhvcml0eTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMHTWN5dwU3p
+      A2GaFyi+pUiU5/+QFjZuB0DSvXFBcr5oe4AOHfH/wLOIIUHyTixKb2kjyIKfEGsy
+      FwkP/eagHWcy2s1eRH1LzFMXtk8zKEmMOKhUqSrwYaOeTsrWdeKpWlQNMOXsKgQu
+      vBjn6/Cll8+tHkJ3XCyLrGArxposgJPby54nAMizA53DH5LcgrV1xlqYU7B7G1/i
+      fRuAgXMoAnKcrGX6WGGSeKdwICYbLXOTwNHr9Hr8+fsRH9CVmHGDmF71W+5T+TGN
+      1OxtGQ2X6+wFtELz0Yy3FEGZ5raAYt4V+rbC2iq6MZruTN6272Lgl0bGvYL4K+BK
+      98x4T4ZZprOjKI4Za81TsaKazoO92sso4UC7CHD61L71b0wQPEoPHN3J/igZBzb+
+      mBErX5Bwqm/JYjirHQDSa7ygriQ0DWtqYfmTTrYRtEBM12y73FmwD+DMVK23ay8R
+      OzNgL5FgboC4XZSRBmbK9ZA6yJi/aL801jyVRlM0mu32r6Ke7MqwrQIDAQABo2Mw
+      YTAdBgNVHQ4EFgQU5as/yzZUY2tXkfa1OHCq2XXDWwAwHwYDVR0jBBgwFoAU5as/
+      yzZUY2tXkfa1OHCq2XXDWwAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
+      AcYwDQYJKoZIhvcNAQELBQADggGBAJnIPtmWvVsuzDP7Yc2rhl0BLXT0ZmHYQtDT
+      CvWVCj/ThUi4lKeWMuq/FEgRHbhhGBBByDvcuEpDBvO7HvlGHbWY0tBvmDTn8csV
+      iLTr1lNYD9DIic0zBVToJ5R2Gtv4gUpdm0/qeeipgRZ+bgXzIAVobp+ccsie68PK
+      bBbgHQVtw/AlGklFyQ24L+vYvHtD8pWZP5H1He+6kCkC0AZpt08+27UeoX1Norx2
+      S5+V3zS2zPnnbJbWUIE6gFgSkIc7h4aFoWm9Kq05/X8Fw3SWWJB8xtlSwDQN9mBJ
+      FrAf6jc5H11kzke4akp/Zo/7HtO6fxREUlkAkbd8eQPByvCp3odDZ4U/K/UE5GGb
+      2uLGboJQa5bkjuiQWYkuIYhd4oUB7PUiohjafDheWPVdhg5oJEbqHk7AZrdt0R+b
+      lDnPyCrI2wmFZ1/208GEsLtLNpbg10zZciTngZYE03aWS8+6h1HFIIeD9oBSNiim
+      iYanODdc8yU1yNhOmUEIKP/1Eu3bVQ==
+      -----END CERTIFICATE-----
+      -----BEGIN CERTIFICATE-----
+      MIIEYjCCAsqgAwIBAgIBATANBgkqhkiG9w0BAQsFADBCMSAwHgYDVQQKDBdTRUMu
+      TlVDTEVBUkxJR0hURVJTLk5FVDEeMBwGA1UEAwwVQ2VydGlmaWNhdGUgQXV0aG9y
+      aXR5MB4XDTI0MTEyMTA3NDYzM1oXDTQ0MTEyMTA3NDYzM1owQjEgMB4GA1UECgwX
+      U0VDLk5VQ0xFQVJMSUdIVEVSUy5ORVQxHjAcBgNVBAMMFUNlcnRpZmljYXRlIEF1
+      dGhvcml0eTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMHTWN5dwU3p
+      A2GaFyi+pUiU5/+QFjZuB0DSvXFBcr5oe4AOHfH/wLOIIUHyTixKb2kjyIKfEGsy
+      FwkP/eagHWcy2s1eRH1LzFMXtk8zKEmMOKhUqSrwYaOeTsrWdeKpWlQNMOXsKgQu
+      vBjn6/Cll8+tHkJ3XCyLrGArxposgJPby54nAMizA53DH5LcgrV1xlqYU7B7G1/i
+      fRuAgXMoAnKcrGX6WGGSeKdwICYbLXOTwNHr9Hr8+fsRH9CVmHGDmF71W+5T+TGN
+      1OxtGQ2X6+wFtELz0Yy3FEGZ5raAYt4V+rbC2iq6MZruTN6272Lgl0bGvYL4K+BK
+      98x4T4ZZprOjKI4Za81TsaKazoO92sso4UC7CHD61L71b0wQPEoPHN3J/igZBzb+
+      mBErX5Bwqm/JYjirHQDSa7ygriQ0DWtqYfmTTrYRtEBM12y73FmwD+DMVK23ay8R
+      OzNgL5FgboC4XZSRBmbK9ZA6yJi/aL801jyVRlM0mu32r6Ke7MqwrQIDAQABo2Mw
+      YTAdBgNVHQ4EFgQU5as/yzZUY2tXkfa1OHCq2XXDWwAwHwYDVR0jBBgwFoAU5as/
+      yzZUY2tXkfa1OHCq2XXDWwAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
+      AcYwDQYJKoZIhvcNAQELBQADggGBAJnIPtmWvVsuzDP7Yc2rhl0BLXT0ZmHYQtDT
+      CvWVCj/ThUi4lKeWMuq/FEgRHbhhGBBByDvcuEpDBvO7HvlGHbWY0tBvmDTn8csV
+      iLTr1lNYD9DIic0zBVToJ5R2Gtv4gUpdm0/qeeipgRZ+bgXzIAVobp+ccsie68PK
+      bBbgHQVtw/AlGklFyQ24L+vYvHtD8pWZP5H1He+6kCkC0AZpt08+27UeoX1Norx2
+      S5+V3zS2zPnnbJbWUIE6gFgSkIc7h4aFoWm9Kq05/X8Fw3SWWJB8xtlSwDQN9mBJ
+      FrAf6jc5H11kzke4akp/Zo/7HtO6fxREUlkAkbd8eQPByvCp3odDZ4U/K/UE5GGb
+      2uLGboJQa5bkjuiQWYkuIYhd4oUB7PUiohjafDheWPVdhg5oJEbqHk7AZrdt0R+b
+      lDnPyCrI2wmFZ1/208GEsLtLNpbg10zZciTngZYE03aWS8+6h1HFIIeD9oBSNiim
+      iYanODdc8yU1yNhOmUEIKP/1Eu3bVQ==
+      -----END CERTIFICATE-----
+      -----BEGIN CERTIFICATE-----
+      MIIEYjCCAsqgAwIBAgIBATANBgkqhkiG9w0BAQsFADBCMSAwHgYDVQQKDBdTRUMu
+      TlVDTEVBUkxJR0hURVJTLk5FVDEeMBwGA1UEAwwVQ2VydGlmaWNhdGUgQXV0aG9y
+      aXR5MB4XDTI0MTEyMTA3NDYzM1oXDTQ0MTEyMTA3NDYzM1owQjEgMB4GA1UECgwX
+      U0VDLk5VQ0xFQVJMSUdIVEVSUy5ORVQxHjAcBgNVBAMMFUNlcnRpZmljYXRlIEF1
+      dGhvcml0eTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMHTWN5dwU3p
+      A2GaFyi+pUiU5/+QFjZuB0DSvXFBcr5oe4AOHfH/wLOIIUHyTixKb2kjyIKfEGsy
+      FwkP/eagHWcy2s1eRH1LzFMXtk8zKEmMOKhUqSrwYaOeTsrWdeKpWlQNMOXsKgQu
+      vBjn6/Cll8+tHkJ3XCyLrGArxposgJPby54nAMizA53DH5LcgrV1xlqYU7B7G1/i
+      fRuAgXMoAnKcrGX6WGGSeKdwICYbLXOTwNHr9Hr8+fsRH9CVmHGDmF71W+5T+TGN
+      1OxtGQ2X6+wFtELz0Yy3FEGZ5raAYt4V+rbC2iq6MZruTN6272Lgl0bGvYL4K+BK
+      98x4T4ZZprOjKI4Za81TsaKazoO92sso4UC7CHD61L71b0wQPEoPHN3J/igZBzb+
+      mBErX5Bwqm/JYjirHQDSa7ygriQ0DWtqYfmTTrYRtEBM12y73FmwD+DMVK23ay8R
+      OzNgL5FgboC4XZSRBmbK9ZA6yJi/aL801jyVRlM0mu32r6Ke7MqwrQIDAQABo2Mw
+      YTAdBgNVHQ4EFgQU5as/yzZUY2tXkfa1OHCq2XXDWwAwHwYDVR0jBBgwFoAU5as/
+      yzZUY2tXkfa1OHCq2XXDWwAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
+      AcYwDQYJKoZIhvcNAQELBQADggGBAJnIPtmWvVsuzDP7Yc2rhl0BLXT0ZmHYQtDT
+      CvWVCj/ThUi4lKeWMuq/FEgRHbhhGBBByDvcuEpDBvO7HvlGHbWY0tBvmDTn8csV
+      iLTr1lNYD9DIic0zBVToJ5R2Gtv4gUpdm0/qeeipgRZ+bgXzIAVobp+ccsie68PK
+      bBbgHQVtw/AlGklFyQ24L+vYvHtD8pWZP5H1He+6kCkC0AZpt08+27UeoX1Norx2
+      S5+V3zS2zPnnbJbWUIE6gFgSkIc7h4aFoWm9Kq05/X8Fw3SWWJB8xtlSwDQN9mBJ
+      FrAf6jc5H11kzke4akp/Zo/7HtO6fxREUlkAkbd8eQPByvCp3odDZ4U/K/UE5GGb
+      2uLGboJQa5bkjuiQWYkuIYhd4oUB7PUiohjafDheWPVdhg5oJEbqHk7AZrdt0R+b
+      lDnPyCrI2wmFZ1/208GEsLtLNpbg10zZciTngZYE03aWS8+6h1HFIIeD9oBSNiim
+      iYanODdc8yU1yNhOmUEIKP/1Eu3bVQ==
+      -----END CERTIFICATE-----
+      -----BEGIN CERTIFICATE-----
+      MIIEYjCCAsqgAwIBAgIBATANBgkqhkiG9w0BAQsFADBCMSAwHgYDVQQKDBdTRUMu
+      TlVDTEVBUkxJR0hURVJTLk5FVDEeMBwGA1UEAwwVQ2VydGlmaWNhdGUgQXV0aG9y
+      aXR5MB4XDTI0MTEyMTA3NDYzM1oXDTQ0MTEyMTA3NDYzM1owQjEgMB4GA1UECgwX
+      U0VDLk5VQ0xFQVJMSUdIVEVSUy5ORVQxHjAcBgNVBAMMFUNlcnRpZmljYXRlIEF1
+      dGhvcml0eTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMHTWN5dwU3p
+      A2GaFyi+pUiU5/+QFjZuB0DSvXFBcr5oe4AOHfH/wLOIIUHyTixKb2kjyIKfEGsy
+      FwkP/eagHWcy2s1eRH1LzFMXtk8zKEmMOKhUqSrwYaOeTsrWdeKpWlQNMOXsKgQu
+      vBjn6/Cll8+tHkJ3XCyLrGArxposgJPby54nAMizA53DH5LcgrV1xlqYU7B7G1/i
+      fRuAgXMoAnKcrGX6WGGSeKdwICYbLXOTwNHr9Hr8+fsRH9CVmHGDmF71W+5T+TGN
+      1OxtGQ2X6+wFtELz0Yy3FEGZ5raAYt4V+rbC2iq6MZruTN6272Lgl0bGvYL4K+BK
+      98x4T4ZZprOjKI4Za81TsaKazoO92sso4UC7CHD61L71b0wQPEoPHN3J/igZBzb+
+      mBErX5Bwqm/JYjirHQDSa7ygriQ0DWtqYfmTTrYRtEBM12y73FmwD+DMVK23ay8R
+      OzNgL5FgboC4XZSRBmbK9ZA6yJi/aL801jyVRlM0mu32r6Ke7MqwrQIDAQABo2Mw
+      YTAdBgNVHQ4EFgQU5as/yzZUY2tXkfa1OHCq2XXDWwAwHwYDVR0jBBgwFoAU5as/
+      yzZUY2tXkfa1OHCq2XXDWwAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
+      AcYwDQYJKoZIhvcNAQELBQADggGBAJnIPtmWvVsuzDP7Yc2rhl0BLXT0ZmHYQtDT
+      CvWVCj/ThUi4lKeWMuq/FEgRHbhhGBBByDvcuEpDBvO7HvlGHbWY0tBvmDTn8csV
+      iLTr1lNYD9DIic0zBVToJ5R2Gtv4gUpdm0/qeeipgRZ+bgXzIAVobp+ccsie68PK
+      bBbgHQVtw/AlGklFyQ24L+vYvHtD8pWZP5H1He+6kCkC0AZpt08+27UeoX1Norx2
+      S5+V3zS2zPnnbJbWUIE6gFgSkIc7h4aFoWm9Kq05/X8Fw3SWWJB8xtlSwDQN9mBJ
+      FrAf6jc5H11kzke4akp/Zo/7HtO6fxREUlkAkbd8eQPByvCp3odDZ4U/K/UE5GGb
+      2uLGboJQa5bkjuiQWYkuIYhd4oUB7PUiohjafDheWPVdhg5oJEbqHk7AZrdt0R+b
+      lDnPyCrI2wmFZ1/208GEsLtLNpbg10zZciTngZYE03aWS8+6h1HFIIeD9oBSNiim
+      iYanODdc8yU1yNhOmUEIKP/1Eu3bVQ==
+      -----END CERTIFICATE-----
+      CACERT
+      export BAO_CACERT=/tmp/openbao-ca.crt
+    - if [ -z "${VAULT_ID_TOKEN:-}" ]; then echo "[OpenBao] VAULT_ID_TOKEN not set"; exit 1; fi
+    - AUTH_RESPONSE=$(curl -sf --cacert "$BAO_CACERT" --max-time 30 --retry 3 --retry-delay 5 --retry-all-errors -H "Content-Type:application/json" --data "{\"jwt\":\"${VAULT_ID_TOKEN}\",\"role\":\"${BAO_ROLE}\"}" "${BAO_ADDR}/v1/auth/jwt/login")
+    - export BAO_TOKEN=$(echo "$AUTH_RESPONSE" | jq -r '.auth.client_token // empty')
+    - if [ -z "$BAO_TOKEN" ]; then echo "[OpenBao] login with role $BAO_ROLE failed"; exit 1; fi
+  tags:
+    - docker
+
+sync_to_github:
+  extends: .github_sync_base
+  stage: sync
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+  # Serialize across pipelines: concurrent force-pushes race on GitHub's refs/heads/main
+  # (job 222370, 2026-05-01). Lock renamed _v2 the same day after the first one was orphaned.
+  # Deliberately NOT interruptible: interruptible + resource_group deadlock (pipeline 25559).
+  resource_group: github_mirror_push_v2
+  script:
+    - export REPLACEMENTS_FILE="${CI_PROJECT_DIR}/github-sync/replacements.txt"
+    - bash github-sync/sync-to-github.sh --verbose
+
+# Everything except the push. The OpenBao role only accepts protected main, so this runs
+# from a web pipeline on main (Build > Pipelines > Run pipeline), not on merge requests.
+sync_to_github_dry_run:
+  extends: .github_sync_base
+  stage: sync
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
+  script:
+    - export REPLACEMENTS_FILE="${CI_PROJECT_DIR}/github-sync/replacements.txt"
+    - bash github-sync/sync-to-github.sh --dry-run --verbose
+
+# Guard tests with made-up passwords, no access to secrets.
+github_sync_test:
+  stage: validate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - github-sync/**/*
+        - .gitlab-ci.yml
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git >/dev/null 2>&1
+  script:
+    - bash -n github-sync/sync-to-github.sh
+    - python3 -m unittest discover -s github-sync -p 'test_*.py'
+  tags:
+    - docker
