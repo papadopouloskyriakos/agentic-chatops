@@ -1,0 +1,813 @@
+{
+  "run_at": "2026-12-16T12:58:25.007357Z",
+  "haiku_model": "claude-cc-haiku",
+  "haiku_route": "claude-cc-haiku",
+  "local_model": "gw-azure-gpt-6-luna (60)",
+  "local_models_used": {
+    "gw-azure-gpt-6-luna": 60
+  },
+  "cases_total": 60,
+  "cases_complete": 60,
+  "agreement_rate": 0.8833,
+  "false_positives": 0,
+  "false_negatives": 7,
+  "haiku_hit_rate": 0.9,
+  "local_hit_rate": 0.7833,
+  "per_category": {
+    "multi-hop": {
+      "n": 4,
+      "agree": 4
+    },
+    "symptom-to-root": {
+      "n": 1,
+      "agree": 1
+    },
+    "oblique-phrase": {
+      "n": 1,
+      "agree": 1
+    },
+    "specific-cmd": {
+      "n": 2,
+      "agree": 1
+    },
+    "timeboxed": {
+      "n": 1,
+      "agree": 1
+    },
+    "similar-hostnames": {
+      "n": 1,
+      "agree": 1
+    },
+    "negation": {
+      "n": 1,
+      "agree": 1
+    },
+    "abbreviation": {
+      "n": 1,
+      "agree": 1
+    },
+    "cross-signal": {
+      "n": 1,
+      "agree": 1
+    },
+    "corroboration": {
+      "n": 2,
+      "agree": 2
+    },
+    "policy": {
+      "n": 3,
+      "agree": 3
+    },
+    "obscure": {
+      "n": 1,
+      "agree": 1
+    },
+    "causal-ambiguity": {
+      "n": 1,
+      "agree": 1
+    },
+    "recency": {
+      "n": 2,
+      "agree": 1
+    },
+    "metric-recall": {
+      "n": 1,
+      "agree": 1
+    },
+    "silent-failure": {
+      "n": 1,
+      "agree": 1
+    },
+    "subtle-distinction": {
+      "n": 1,
+      "agree": 1
+    },
+    "cost": {
+      "n": 1,
+      "agree": 1
+    },
+    "meta": {
+      "n": 4,
+      "agree": 4
+    },
+    "specific-incident": {
+      "n": 3,
+      "agree": 3
+    },
+    "config": {
+      "n": 1,
+      "agree": 1
+    },
+    "hostname-chain": {
+      "n": 1,
+      "agree": 1
+    },
+    "oblique": {
+      "n": 3,
+      "agree": 2
+    },
+    "architecture": {
+      "n": 4,
+      "agree": 3
+    },
+    "operational": {
+      "n": 1,
+      "agree": 1
+    },
+    "ops": {
+      "n": 1,
+      "agree": 1
+    },
+    "diagnostic": {
+      "n": 1,
+      "agree": 1
+    },
+    "ops-policy": {
+      "n": 1,
+      "agree": 1
+    },
+    "monitoring": {
+      "n": 1,
+      "agree": 1
+    },
+    "specific-value": {
+      "n": 1,
+      "agree": 1
+    },
+    "hostname-specific": {
+      "n": 1,
+      "agree": 1
+    },
+    "synthesis": {
+      "n": 1,
+      "agree": 1
+    },
+    "kg": {
+      "n": 10,
+      "agree": 7
+    }
+  },
+  "per_case": [
+    {
+      "id": "H01",
+      "category": "multi-hop",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.6
+    },
+    {
+      "id": "H02",
+      "category": "symptom-to-root",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.75
+    },
+    {
+      "id": "H03",
+      "category": "multi-hop",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.03
+    },
+    {
+      "id": "H04",
+      "category": "oblique-phrase",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 3.83
+    },
+    {
+      "id": "H05",
+      "category": "specific-cmd",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.23
+    },
+    {
+      "id": "H06",
+      "category": "timeboxed",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.68
+    },
+    {
+      "id": "H07",
+      "category": "similar-hostnames",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 3,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.79
+    },
+    {
+      "id": "H08",
+      "category": "negation",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.28
+    },
+    {
+      "id": "H09",
+      "category": "abbreviation",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 3,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.72
+    },
+    {
+      "id": "H10",
+      "category": "cross-signal",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.42
+    },
+    {
+      "id": "H11",
+      "category": "corroboration",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.57
+    },
+    {
+      "id": "H12",
+      "category": "policy",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.87
+    },
+    {
+      "id": "H13",
+      "category": "obscure",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 3.24
+    },
+    {
+      "id": "H14",
+      "category": "causal-ambiguity",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.16
+    },
+    {
+      "id": "H15",
+      "category": "recency",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.57
+    },
+    {
+      "id": "H16",
+      "category": "metric-recall",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 3.97
+    },
+    {
+      "id": "H17",
+      "category": "silent-failure",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.15
+    },
+    {
+      "id": "H18",
+      "category": "subtle-distinction",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.16
+    },
+    {
+      "id": "H19",
+      "category": "cost",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.6
+    },
+    {
+      "id": "H20",
+      "category": "meta",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.1
+    },
+    {
+      "id": "H21",
+      "category": "specific-incident",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.47
+    },
+    {
+      "id": "H22",
+      "category": "specific-incident",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.4
+    },
+    {
+      "id": "H23",
+      "category": "specific-incident",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 3,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.28
+    },
+    {
+      "id": "H24",
+      "category": "config",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.93
+    },
+    {
+      "id": "H25",
+      "category": "policy",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.43
+    },
+    {
+      "id": "H26",
+      "category": "policy",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.75
+    },
+    {
+      "id": "H27",
+      "category": "hostname-chain",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.57
+    },
+    {
+      "id": "H28",
+      "category": "oblique",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.51
+    },
+    {
+      "id": "H29",
+      "category": "meta",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.09
+    },
+    {
+      "id": "H30",
+      "category": "architecture",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.36
+    },
+    {
+      "id": "H31",
+      "category": "architecture",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 3,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.41
+    },
+    {
+      "id": "H32",
+      "category": "operational",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.66
+    },
+    {
+      "id": "H33",
+      "category": "oblique",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.7
+    },
+    {
+      "id": "H34",
+      "category": "ops",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.36
+    },
+    {
+      "id": "H35",
+      "category": "multi-hop",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.37
+    },
+    {
+      "id": "H36",
+      "category": "corroboration",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.1
+    },
+    {
+      "id": "H37",
+      "category": "diagnostic",
+      "haiku_hit": true,
+      "haiku_cov": 3,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.52
+    },
+    {
+      "id": "H38",
+      "category": "meta",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 4.73
+    },
+    {
+      "id": "H39",
+      "category": "recency",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 2.11
+    },
+    {
+      "id": "H40",
+      "category": "oblique",
+      "haiku_hit": true,
+      "haiku_cov": 5,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.03
+    },
+    {
+      "id": "H41",
+      "category": "specific-cmd",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 3.84
+    },
+    {
+      "id": "H42",
+      "category": "ops-policy",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.89
+    },
+    {
+      "id": "H43",
+      "category": "monitoring",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.47
+    },
+    {
+      "id": "H44",
+      "category": "architecture",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.26
+    },
+    {
+      "id": "H45",
+      "category": "multi-hop",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.45
+    },
+    {
+      "id": "H46",
+      "category": "architecture",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.68
+    },
+    {
+      "id": "H47",
+      "category": "specific-value",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 0.84
+    },
+    {
+      "id": "H48",
+      "category": "hostname-specific",
+      "haiku_hit": true,
+      "haiku_cov": 5,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 2.19
+    },
+    {
+      "id": "H49",
+      "category": "synthesis",
+      "haiku_hit": true,
+      "haiku_cov": 5,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.92
+    },
+    {
+      "id": "H50",
+      "category": "meta",
+      "haiku_hit": false,
+      "haiku_cov": 0,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.37
+    },
+    {
+      "id": "KG01",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.54
+    },
+    {
+      "id": "KG02",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.61
+    },
+    {
+      "id": "KG03",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.65
+    },
+    {
+      "id": "KG04",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.49
+    },
+    {
+      "id": "KG05",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 1,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 1,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.88
+    },
+    {
+      "id": "KG06",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": false,
+      "local_cov": 0,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.89
+    },
+    {
+      "id": "KG07",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.83
+    },
+    {
+      "id": "KG08",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 4,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.86
+    },
+    {
+      "id": "KG09",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 4,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 5,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.47
+    },
+    {
+      "id": "KG10",
+      "category": "kg",
+      "haiku_hit": true,
+      "haiku_cov": 2,
+      "haiku_model": "claude-cc-haiku",
+      "local_hit": true,
+      "local_cov": 2,
+      "local_model": "gw-azure-gpt-6-luna",
+      "local_dt": 1.42
+    }
+  ],
+  "haiku_model_served": "claude-haiku-5-5"
+}
