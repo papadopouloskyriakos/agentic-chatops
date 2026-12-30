@@ -1,0 +1,8 @@
+{
+  "claude-gateway": {
+    "cwd": "/app/claude-gateway",
+    "room": "REDACTED",
+    "youtrack_prefix": "IFRNLLEI01PRD",
+    "lock": "/home/app-user/gateway-state/locks/claude-gateway.lock"
+  }
+}
